@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Every Frame Is Code — a bouncing ball, built frame by frame</title>
+<meta name="description" content="A bouncing ball animation built in code, frame by frame: gravity, squash and stretch, and onion-skinned arcs. From e11even.">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #0b0b0f; color: #f2f2f5; line-height: 1.6; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 0 0 8px; }
+  p { color: #cfcfd8; }
+  p.lead { font-size: 18px; }
+  a { color: #fff; }
+  .stage { background: #14141b; border: 1px solid #23232e; border-radius: 16px; padding: 16px; margin: 24px 0 12px; }
+  canvas { display: block; width: 100%; height: auto; background: #000; border-radius: 8px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+  button { background: #fff; color: #0b0b0f; font-weight: 700; border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer; font-size: 14px; }
+  button.ghost { background: transparent; color: #fff; border: 1px solid #55555f; }
+  label { font-size: 14px; color: #b9b9c4; display: flex; gap: 6px; align-items: center; }
+  .readout { font-size: 14px; color: #9a9aa8; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  .note { font-size: 14px; color: #9a9aa8; }
+  footer { border-top: 1px solid #23232e; margin-top: 40px; padding-top: 20px; color: #9a9aa8; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Every Frame Is Code</h1>
+  <p class="lead">A bouncing ball, built frame by frame. Gravity pulls it down, the floor squashes it, and it stretches back up — every frame placed with intent.</p>
+
+  <div class="stage">
+    <canvas id="stage" width="720" height="420"></canvas>
+    <div class="controls">
+      <button id="playBtn">Pause</button>
+      <button id="stepBtn" class="ghost">Step one frame</button>
+      <label><input type="checkbox" id="onion" checked> Onion skin (past frames)</label>
+      <label><input type="checkbox" id="arc" checked> Show arc</label>
+    </div>
+    <div class="readout" id="readout">Frame 0 · height — · squash —</div>
+  </div>
+
+  <p>How it works, in the code:</p>
+  <ul>
+    <li><strong>Gravity</strong> — velocity grows by a fixed amount each frame, so the fall accelerates.</li>
+    <li><strong>Squash &amp; stretch</strong> — on impact the ball flattens, then stretches as it leaves the floor. It never changes volume, it changes shape.</li>
+    <li><strong>Onion skin</strong> — the last few positions stay on screen, fading, so you can see the arc the ball travels.</li>
+    <li><strong>One frame at a time</strong> — pause it and step through frame by frame. Motion isn't magic, it's every frame placed with intent.</li>
+  </ul>
+
+  <p class="note">This is the idea behind the Vimeo piece of the same name, rebuilt here in code so it can be played, paused and stepped through. Watch the original animation: <a href="https://vimeo.com/1252864701">Every Frame Is Code on Vimeo</a>.</p>
+
+  <footer>e11even — Motion Graphics Designer, Lagos, Nigeria · <a href="https://heisrhema.github.io/heisrhema/">Portfolio</a> · <a href="https://vimeo.com/heisrhema">Vimeo</a></footer>
+</div>
+
+<script>
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const FLOOR = H - 40, R = 26;
+
+let y = 80, vy = 0, x = 120, vx = 2.2;
+let squash = 0;           // 0 = round, 1 = fully squashed
+let frame = 0, playing = true;
+let trail = [];           // onion-skin positions: {x, y, squash}
+
+const GRAVITY = 0.55, BOUNCE = -0.82;
+
+function step() {
+  vy += GRAVITY;
+  y += vy;
+  x += vx;
+  if (x > W - R || x < R) vx = -vx;
+
+  if (y + R >= FLOOR) {
+    y = FLOOR - R;
+    vy *= BOUNCE;
+    squash = 1;                       // flatten on impact
+    if (Math.abs(vy) < 1.2) { vy = -11; } // keep it bouncing
+  }
+  squash *= 0.82;                     // ease back to round
+  trail.push({ x, y, squash });
+  if (trail.length > 14) trail.shift();
+  frame++;
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // floor
+  ctx.strokeStyle = '#33333f';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, FLOOR); ctx.lineTo(W, FLOOR); ctx.stroke();
+
+  // arc guide
+  if (document.getElementById('arc').checked) {
+    ctx.strokeStyle = '#23232e';
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.moveTo(40, FLOOR);
+    ctx.quadraticCurveTo(W / 2, 20, W - 40, FLOOR);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // onion skin: past frames, fading
+  if (document.getElementById('onion').checked) {
+    trail.forEach((p, i) => {
+      const a = (i / trail.length) * 0.25;
+      ctx.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, R * (1 - p.squash * 0.15), 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  // ball: squash & stretch — wider when squashed, taller when stretched
+  const sx = 1 + squash * 0.45;                 // width
+  const sy = 1 - squash * 0.35;                 // height
+  const stretch = Math.min(Math.abs(vy) / 40, 0.25);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.ellipse(x, y, R * sx, R * sy * (1 + stretch), 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  document.getElementById('readout').textContent =
+    `Frame ${frame} · height ${Math.max(0, Math.round(FLOOR - R - y))}px above floor · squash ${Math.round(squash * 100)}%`;
+}
+
+function loop() {
+  if (playing) step();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('playBtn').addEventListener('click', (e) => {
+  playing = !playing;
+  e.target.textContent = playing ? 'Pause' : 'Play';
+});
+document.getElementById('stepBtn').addEventListener('click', () => {
+  if (playing) { playing = false; document.getElementById('playBtn').textContent = 'Play'; }
+  step(); draw();
+});
+
+loop();
+</script>
+</body>
+</html>
